@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personal Finance Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen pb-20">
+
+    <div class="max-w-md mx-auto bg-blue-700 text-white p-6 rounded-b-[2.5rem] shadow-xl">
+        <div class="flex justify-between items-center mb-4">
+            <span class="text-xs bg-blue-800 px-3 py-1 rounded-full border border-blue-400">Current Session</span>
+            <button onclick="closeCurrentSession()" class="text-xs bg-red-500 px-3 py-1 rounded-full font-bold shadow-md">Close & Save Session</button>
+        </div>
+        <p class="text-center text-sm opacity-80">Remaining Balance</p>
+        <h1 id="balanceDisplay" class="text-center text-5xl font-black my-2">Rs. 0</h1>
+        <div class="flex justify-between mt-6 bg-white/10 p-4 rounded-2xl backdrop-blur-md">
+            <div class="text-center border-r border-white/20 flex-1">
+                <p class="text-[10px] uppercase">Budget</p>
+                <p id="totalBudget" class="font-bold text-lg">0</p>
+            </div>
+            <div class="text-center flex-1">
+                <p class="text-[10px] uppercase">Spent</p>
+                <p id="totalSpent" class="font-bold text-lg">0</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-md mx-auto flex justify-around p-4 sticky top-0 bg-gray-50 z-10">
+        <button onclick="showPage('home')" id="navHome" class="text-blue-600 font-bold border-b-2 border-blue-600 pb-1">Current</button>
+        <button onclick="showPage('logs')" id="navLogs" class="text-gray-400 font-bold">Logs</button>
+        <button onclick="showPage('archive')" id="navArchive" class="text-gray-400 font-bold">Archives</button>
+    </div>
+
+    <div class="max-w-md mx-auto px-4">
+        
+        <div id="pageHome" class="space-y-4">
+            <div class="bg-white p-6 rounded-3xl shadow-sm space-y-4 border border-gray-100">
+                <h3 class="text-gray-400 text-xs font-bold uppercase tracking-wider">Quick Add</h3>
+                <input id="exItem" type="text" placeholder="Detail (e.g. Lunch)" class="w-full p-4 bg-gray-50 rounded-2xl outline-none focus:ring-2 ring-blue-500">
+                <input id="exAmount" type="number" placeholder="Amount (Rs.)" class="w-full p-4 bg-gray-50 rounded-2xl outline-none focus:ring-2 ring-blue-500">
+                <button onclick="addExpense()" class="w-full bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-lg active:scale-95 transition">Record Expense</button>
+            </div>
+            <button onclick="openBudgetModal()" class="w-full border-2 border-dashed border-blue-300 text-blue-500 py-3 rounded-2xl font-bold">+ Add Funds (Salary/Gift)</button>
+        </div>
+
+        <div id="pageLogs" class="hidden space-y-3">
+            <h3 class="font-bold text-gray-700">Recent Activity</h3>
+            <div id="currentLogs" class="space-y-3"></div>
+        </div>
+
+        <div id="pageArchive" class="hidden space-y-4">
+            <h3 class="font-bold text-gray-700">Closed Sessions History</h3>
+            <div id="archiveList" class="space-y-4"></div>
+        </div>
+    </div>
+
+    <div id="budgetModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-6 z-50">
+        <div class="bg-white p-8 rounded-[2.5rem] w-full max-w-sm shadow-2xl">
+            <h2 class="font-black text-2xl mb-2 text-blue-800">Add Funds</h2>
+            <p class="text-gray-400 text-sm mb-6">Paisa kahan se aya? (Salary, Bonus etc)</p>
+            <input id="bgAmount" type="number" placeholder="Amount (Rs.)" class="w-full p-4 bg-gray-100 rounded-xl mb-3 outline-none">
+            <input id="bgReason" type="text" placeholder="Wajah (e.g. Salary 11th Mar)" class="w-full p-4 bg-gray-100 rounded-xl mb-6 outline-none">
+            <div class="flex gap-3">
+                <button onclick="closeBudgetModal()" class="flex-1 py-4 text-gray-400 font-bold">Cancel</button>
+                <button onclick="saveBudget()" class="flex-1 py-4 bg-green-500 text-white rounded-2xl font-bold shadow-lg">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentSession = JSON.parse(localStorage.getItem('current_session')) || { budget: [], expenses: [] };
+        let archives = JSON.parse(localStorage.getItem('archives')) || [];
+
+        // --- Core Functions ---
+        function addExpense() {
+            const item = document.getElementById('exItem').value;
+            const amount = parseFloat(document.getElementById('exAmount').value);
+            if(item && amount) {
+                currentSession.expenses.unshift({ item, amount, date: new Date().toLocaleString() });
+                updateAll();
+                document.getElementById('exItem').value = '';
+                document.getElementById('exAmount').value = '';
+            }
+        }
+
+        function saveBudget() {
+            const amount = parseFloat(document.getElementById('bgAmount').value);
+            const reason = document.getElementById('bgReason').value || "Manual Add";
+            if(amount) {
+                currentSession.budget.push({ amount, reason, date: new Date().toLocaleString() });
+                updateAll();
+                closeBudgetModal();
+            }
+        }
+
+        function closeCurrentSession() {
+            if(currentSession.budget.length === 0 && currentSession.expenses.length === 0) return;
+            if(confirm("Kya aap is session ko close karke Archive mein dalna chahte hain?")) {
+                const sessionSummary = {
+                    id: Date.now(),
+                    dateClosed: new Date().toLocaleDateString(),
+                    data: { ...currentSession }
+                };
+                archives.unshift(sessionSummary);
+                currentSession = { budget: [], expenses: [] };
+                updateAll();
+                showPage('archive');
+            }
+        }
+
+        // --- UI Updates ---
+        function updateAll() {
+            localStorage.setItem('current_session', JSON.stringify(currentSession));
+            localStorage.setItem('archives', JSON.stringify(archives));
+            
+            let totalB = currentSession.budget.reduce((acc, curr) => acc + curr.amount, 0);
+            let totalE = currentSession.expenses.reduce((acc, curr) => acc + curr.amount, 0);
+            let bal = totalB - totalE;
+
+            document.getElementById('balanceDisplay').innerText = `Rs. ${bal}`;
+            document.getElementById('totalBudget').innerText = totalB;
+            document.getElementById('totalSpent').innerText = totalE;
+            
+            // Render Current Logs
+            const logContainer = document.getElementById('currentLogs');
+            logContainer.innerHTML = '';
+            currentSession.expenses.forEach(ex => {
+                logContainer.innerHTML += `<div class="bg-white p-4 rounded-2xl shadow-sm flex justify-between"><div><p class="font-bold">${ex.item}</p><p class="text-[10px] text-gray-400">${ex.date}</p></div><p class="text-red-500 font-bold">- ${ex.amount}</p></div>`;
+            });
+
+            // Render Archives
+            const arcContainer = document.getElementById('archiveList');
+            arcContainer.innerHTML = '';
+            archives.forEach(arc => {
+                let arcTotal = arc.data.expenses.reduce((a, b) => a + b.amount, 0);
+                arcContainer.innerHTML += `
+                    <div class="bg-white p-5 rounded-3xl border border-gray-200">
+                        <div class="flex justify-between items-center mb-2">
+                            <p class="text-xs font-bold text-blue-600">Closed on: ${arc.dateClosed}</p>
+                            <p class="font-bold text-gray-800">Spent: ${arcTotal}</p>
+                        </div>
+                        <p class="text-[10px] text-gray-400">Total Budget was: ${arc.data.budget.reduce((a, b) => a + b.amount, 0)}</p>
+                    </div>`;
+            });
+        }
+
+        // --- Navigation & Modals ---
+        function showPage(p) {
+            ['pageHome', 'pageLogs', 'pageArchive'].forEach(id => document.getElementById(id).classList.add('hidden'));
+            ['navHome', 'navLogs', 'navArchive'].forEach(id => document.getElementById(id).className = 'text-gray-400 font-bold');
+            
+            if(p === 'home') { document.getElementById('pageHome').classList.remove('hidden'); document.getElementById('navHome').className = 'text-blue-600 font-bold border-b-2 border-blue-600 pb-1'; }
+            if(p === 'logs') { document.getElementById('pageLogs').classList.remove('hidden'); document.getElementById('navLogs').className = 'text-blue-600 font-bold border-b-2 border-blue-600 pb-1'; }
+            if(p === 'archive') { document.getElementById('pageArchive').classList.remove('hidden'); document.getElementById('navArchive').className = 'text-blue-600 font-bold border-b-2 border-blue-600 pb-1'; }
+        }
+
+        function openBudgetModal() { document.getElementById('budgetModal').classList.remove('hidden'); }
+        function closeBudgetModal() { document.getElementById('budgetModal').classList.add('hidden'); }
+
+        updateAll();
+    </script>
+</body>
+</html>
